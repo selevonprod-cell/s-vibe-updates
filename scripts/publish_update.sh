@@ -2,9 +2,11 @@
 # Usage: publish_update.sh <plugin-id> <version> <plugin-id>-<version>-setup.exe <changelog-ru> <changelog-en>
 # Uploads the installer as a GitHub release, checks the uploaded file, then points updates.json at it and pushes to main.
 # A tag is never reused. If anything fails before the push is through, the new release is deleted again.
+# RELEASE=manual: for a session that may not create releases. Only updates.json is written; the release is made by hand with the same
+# tag and file name (the script prints the link). A file that is already there must match; plugins refuse any other file by its SHA-256.
 # REST only (gh api), so it also works where GitHub GraphQL is not available.
 set -euo pipefail
-[ $# = 5 ] || { sed -n '2,5p' "$0"; exit 2; }
+[ $# = 5 ] || { sed -n '2,8p' "$0"; exit 2; }
 PLUGIN="$1"; VER="$2"; EXE="$3"; RU="$4"; EN="$5"
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 REPO="selevonprod-cell/s-vibe-updates"
@@ -20,7 +22,8 @@ die() { echo "error: $*" >&2; exit 1; }
 [ -z "$(git -C "$REPO_DIR" status --porcelain -- updates.json)" ] || die "updates.json has uncommitted changes"
 git -C "$REPO_DIR" fetch -q origin main
 git -C "$REPO_DIR" merge -q --ff-only FETCH_HEAD
-[ -z "$(git -C "$REPO_DIR" ls-remote origin "refs/tags/$TAG")" ] || die "tag $TAG already exists: publish a new version"
+MANUAL="${RELEASE:-}"
+[ "$MANUAL" = manual ] || [ -z "$(git -C "$REPO_DIR" ls-remote origin "refs/tags/$TAG")" ] || die "tag $TAG already exists: publish a new version"
 SHA="$(sha256sum "$EXE" | cut -d' ' -f1)"
 URL="https://github.com/${REPO}/releases/download/${TAG}/${ASSET}"
 
@@ -58,12 +61,17 @@ undo() {
 }
 trap undo EXIT
 
+if [ "$MANUAL" = manual ]; then
+  if curl -fsSL "$URL" -o /tmp/$ASSET.check 2>/dev/null; then [ "$(sha256sum < /tmp/$ASSET.check | cut -d" " -f1)" = "$SHA" ] || die "the file in the release differs from $EXE"
+  else echo "NOT UPLOADED YET: https://github.com/$REPO/releases/new?tag=$TAG&title=$TAG  <- attach $ASSET"; fi
+else
 ID="$(gh api "repos/$REPO/releases" -f tag_name="$TAG" -f target_commitish=main -f name="$TAG" -f body="$EN
 
-$RU" --jq .id)"
+$RU" --jq .id)" || { ID=""; die "GitHub refused to create the release"; }
 gh api -X POST "https://uploads.github.com/repos/$REPO/releases/$ID/assets?name=$ASSET" -H "Content-Type: application/octet-stream" --input "$EXE" --jq .state >/dev/null
 for i in 1 2 3 4 5; do GOT="$(curl -fsSL "$URL" | sha256sum | cut -d' ' -f1 || true)"; [ "$GOT" = "$SHA" ] && break; sleep 3; done
 [ "$GOT" = "$SHA" ] || die "the uploaded file differs from $EXE"
+fi
 
 git -C "$REPO_DIR" add updates.json
 git -C "$REPO_DIR" commit -q -m "Release ${TAG}"

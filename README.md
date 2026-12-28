@@ -28,4 +28,5 @@
 - `report.url` (необязательно): куда страница About отправляет сообщения разработчику.
 
 Публикация: `scripts/publish_update.sh <plugin-id> <version> <plugin-id>-<version>-setup.exe <changelog-ru> <changelog-en>`.
+Если сессии нельзя создавать релизы: `RELEASE=manual scripts/publish_update.sh ...`, релиз с тем же тегом и файлом создаётся руками.
 Скрипт не трогает существующие теги, сверяет загруженный файл по SHA-256 и меняет манифест только после этого.
