@@ -1,5 +1,21 @@
 {
   "schema": 1,
-  "updated": "2026-12-27",
-  "plugins": {}
+  "updated": "2026-12-28",
+  "plugins": {
+    "sv_kit": {
+      "version": "0.16.1",
+      "min_version": "0.0.0",
+      "released": "2026-12-28",
+      "changelog": {
+        "ru": "Тестовый выпуск: проверка, что плагин видит новую версию, скачивает и ставит её.",
+        "en": "Test release: checks that the plugin sees a new version, downloads it and installs it."
+      },
+      "downloads": {
+        "win64": {
+          "url": "https://github.com/selevonprod-cell/s-vibe-updates/releases/download/sv_kit-0.16.1/sv_kit-0.16.1-setup.exe",
+          "sha256": "9da2a8c5658a52018e0a8686eb46010b7c3c92ae469a818687c2c3df0f894580"
+        }
+      }
+    }
+  }
 }
