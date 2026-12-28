@@ -1,6 +1,9 @@
 {
   "schema": 1,
   "updated": "2026-12-28",
+  "report": {
+    "url": "https://script.google.com/macros/s/AKfycbx6kb0YzPUFSvmzUxkRVlIwPZkbT9RDHiMUQuINa25aH3lI8OSmaaYZfKtzpIuLqOll/exec"
+  },
   "plugins": {
     "sv_kit": {
       "version": "0.16.1",
