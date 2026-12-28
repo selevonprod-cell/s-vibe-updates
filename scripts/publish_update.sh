@@ -1,33 +1,72 @@
 #!/usr/bin/env bash
-# Usage: publish_update.sh <plugin-id> <version> <zip-file> <changelog-ru> <changelog-en>
-# Creates a GitHub release with the zip, updates updates.json, pushes to main.
+# Usage: publish_update.sh <plugin-id> <version> <plugin-id>-<version>-setup.exe <changelog-ru> <changelog-en>
+# Uploads the installer as a GitHub release, checks the uploaded file, then points updates.json at it and pushes to main.
+# A tag is never reused. If anything fails before the push is through, the new release is deleted again.
+# REST only (gh api), so it also works where GitHub GraphQL is not available.
 set -euo pipefail
-PLUGIN="$1"; VER="$2"; ZIP="$3"; RU="$4"; EN="$5"
+[ $# = 5 ] || { sed -n '2,5p' "$0"; exit 2; }
+PLUGIN="$1"; VER="$2"; EXE="$3"; RU="$4"; EN="$5"
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 REPO="selevonprod-cell/s-vibe-updates"
 TAG="${PLUGIN}-${VER}"
-ASSET="$(basename "$ZIP")"
-SHA="$(sha256sum "$ZIP" | cut -d' ' -f1)"
+ASSET="${TAG}-setup.exe"
+die() { echo "error: $*" >&2; exit 1; }
+
+[[ "$PLUGIN" =~ ^sv_[a-z0-9_-]+$ ]] || die "plugin id must look like sv_<name>"
+[[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "version must be X.Y.Z"
+[ -s "$EXE" ] || die "no file $EXE"
+[ "$(basename "$EXE")" = "$ASSET" ] || die "the installer must be named $ASSET"
+[ "$(head -c 2 "$EXE")" = MZ ] || die "$EXE is not a Windows program"
+[ -z "$(git -C "$REPO_DIR" status --porcelain -- updates.json)" ] || die "updates.json has uncommitted changes"
+git -C "$REPO_DIR" fetch -q origin main
+git -C "$REPO_DIR" merge -q --ff-only FETCH_HEAD
+[ -z "$(git -C "$REPO_DIR" ls-remote origin "refs/tags/$TAG")" ] || die "tag $TAG already exists: publish a new version"
+SHA="$(sha256sum "$EXE" | cut -d' ' -f1)"
 URL="https://github.com/${REPO}/releases/download/${TAG}/${ASSET}"
 
-gh release create "$TAG" "$ZIP" --repo "$REPO" --title "$TAG" --notes "$RU / $EN"
-
+# version only moves forward; everything else in the manifest (other plugins, "report") stays as it is
 python3 -I - "$REPO_DIR/updates.json" "$PLUGIN" "$VER" "$RU" "$EN" "$URL" "$SHA" <<'PY'
 import json, sys, datetime
 path, plugin, ver, ru, en, url, sha = sys.argv[1:8]
 d = json.load(open(path, encoding="utf-8"))
+old = d["plugins"].get(plugin, {})
+num = lambda v: [int(x) for x in v.split(".")]
+if old and num(ver) <= num(old["version"]):
+    sys.exit(f"error: {plugin} is already at {old['version']}")
+today = datetime.date.today().isoformat()
 d["plugins"][plugin] = {
     "version": ver,
-    "min_version": d["plugins"].get(plugin, {}).get("min_version", ver),
-    "released": datetime.date.today().isoformat(),
+    "min_version": old.get("min_version", "0.0.0"),
+    "released": today,
     "changelog": {"ru": ru, "en": en},
     "downloads": {"win64": {"url": url, "sha256": sha}},
 }
-d["updated"] = datetime.date.today().isoformat()
-json.dump(d, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+d["updated"] = today
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(d, f, ensure_ascii=False, indent=2); f.write("\n")
 PY
 
+ID=""; DONE=""; HEAD0="$(git -C "$REPO_DIR" rev-parse HEAD)"
+undo() {
+  [ -n "$DONE" ] && return
+  echo "undoing" >&2
+  git -C "$REPO_DIR" reset -q --soft "$HEAD0"; git -C "$REPO_DIR" reset -q -- updates.json; git -C "$REPO_DIR" checkout -q -- updates.json
+  if [ -n "$ID" ]; then
+    gh api -X DELETE "repos/$REPO/releases/$ID" >/dev/null 2>&1 || echo "delete release $TAG by hand" >&2
+    gh api -X DELETE "repos/$REPO/git/refs/tags/$TAG" >/dev/null 2>&1 || true
+  fi
+}
+trap undo EXIT
+
+ID="$(gh api "repos/$REPO/releases" -f tag_name="$TAG" -f target_commitish=main -f name="$TAG" -f body="$EN
+
+$RU" --jq .id)"
+gh api -X POST "https://uploads.github.com/repos/$REPO/releases/$ID/assets?name=$ASSET" -H "Content-Type: application/octet-stream" --input "$EXE" --jq .state >/dev/null
+for i in 1 2 3 4 5; do GOT="$(curl -fsSL "$URL" | sha256sum | cut -d' ' -f1 || true)"; [ "$GOT" = "$SHA" ] && break; sleep 3; done
+[ "$GOT" = "$SHA" ] || die "the uploaded file differs from $EXE"
+
 git -C "$REPO_DIR" add updates.json
-git -C "$REPO_DIR" commit -m "Release ${TAG}"
-git -C "$REPO_DIR" push origin HEAD:main
+git -C "$REPO_DIR" commit -q -m "Release ${TAG}"
+git -C "$REPO_DIR" push -q origin HEAD:main
+DONE=1
 echo "Published ${TAG} sha256=${SHA}"
