@@ -1,22 +1,25 @@
 {
   "schema": 1,
-  "updated": "2026-12-28",
+  "updated": "2026-12-29",
   "report": {
     "url": "https://script.google.com/macros/s/AKfycbx6kb0YzPUFSvmzUxkRVlIwPZkbT9RDHiMUQuINa25aH3lI8OSmaaYZfKtzpIuLqOll/exec"
   },
   "plugins": {
     "sv_kit": {
-      "version": "0.16.1",
+      "name": "Kit",
+      "hidden": true,
+      "batch": true,
+      "version": "0.18.0",
       "min_version": "0.0.0",
-      "released": "2026-12-28",
+      "released": "2026-12-29",
       "changelog": {
-        "ru": "Тестовый выпуск: проверка, что плагин видит новую версию, скачивает и ставит её.",
-        "en": "Test release: checks that the plugin sees a new version, downloads it and installs it."
+        "ru": "Кнопка сохранения пресета в нижней строке. При смене пресета старый звук не попадает в новый. Обновление всех плагинов s-vibe одной кнопкой, показ новых плагинов.",
+        "en": "A save button beside the preset browser. The old sound no longer runs into a new preset. One button updates all s-vibe plugins, new plugins are announced."
       },
       "downloads": {
         "win64": {
-          "url": "https://github.com/selevonprod-cell/s-vibe-updates/releases/download/sv_kit-0.16.1/sv_kit-0.16.1-setup.exe",
-          "sha256": "9da2a8c5658a52018e0a8686eb46010b7c3c92ae469a818687c2c3df0f894580"
+          "url": "https://github.com/selevonprod-cell/s-vibe-updates/releases/download/sv_kit-0.18.0/sv_kit-0.18.0-setup.exe",
+          "sha256": "3e3e8f1de603ae71de870ecf4d63552919928eaa2ae99d9de76202a089788fa5"
         }
       }
     }
